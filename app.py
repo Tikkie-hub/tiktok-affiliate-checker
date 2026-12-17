@@ -120,13 +120,48 @@ st.markdown(
 )
 
 # --- Hidden Settings in Sidebar ---
-if "api_key" not in st.session_state:
-    default_key = ""
+def get_all_api_keys(manual_key: str) -> list[str]:
+    keys = []
+    if manual_key and manual_key.strip():
+        keys.append(manual_key.strip())
     try:
-        default_key = st.secrets.get("GEMINI_API_KEY", "")
+        secret_keys = st.secrets.get("GEMINI_API_KEYS", [])
+        if isinstance(secret_keys, list):
+            for k in secret_keys:
+                if k and str(k).strip() not in keys:
+                    keys.append(str(k).strip())
+        single_key = st.secrets.get("GEMINI_API_KEY", "")
+        if single_key and str(single_key).strip() not in keys:
+            keys.append(str(single_key).strip())
     except Exception:
-        default_key = ""
-    st.session_state.api_key = default_key
+        pass
+    return keys
+
+
+def call_with_key_rotation(keys: list[str], fn):
+    last_err = None
+    for k in keys:
+        try:
+            http_client = httpx2.Client(verify=ssl.create_default_context(), timeout=120.0)
+            client = genai.Client(
+                api_key=k,
+                http_options=types.HttpOptions(httpx_client=http_client),
+            )
+            return fn(client)
+        except Exception as e:
+            err_str = str(e).lower()
+            if any(x in err_str for x in ("429", "resource_exhausted", "quota", "403", "permission_denied")):
+                last_err = e
+                continue
+            raise
+    if last_err:
+        raise last_err
+    raise RuntimeError("ไม่พบ API Key ที่ใช้งานได้")
+
+
+if "api_key" not in st.session_state:
+    init_keys = get_all_api_keys("")
+    st.session_state.api_key = init_keys[0] if init_keys else ""
 
 with st.sidebar:
     st.header("⚙️ ตั้งค่า")
@@ -331,25 +366,20 @@ st.write("")
 
 # --- Run Check ---
 if st.button("🔍 ตรวจสอบคลิปและสินค้า", type="primary", use_container_width=True):
-    if not api_key:
+    keys = get_all_api_keys(api_key)
+    if not keys:
         st.error("กรุณาใส่ Gemini API Key ใน ⚙️ ตั้งค่า ด้านซ้ายบนก่อนนะครับ")
     elif not product_img_file or not video_files:
         st.warning("กรุณาอัปโหลดทั้ง **รูปสินค้าจริง** และ **วิดีโอที่เจนจาก AI** อย่างน้อย 1 คลิปก่อนกดตรวจสอบครับ")
     else:
-        http_client = httpx2.Client(verify=ssl.create_default_context(), timeout=120.0)
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(httpx_client=http_client),
-        )
-        tmp_video_paths = []
-        uploaded_videos = []
-
-        try:
-            with st.spinner(f"⏳ กำลังอัปโหลด {len(video_files)} คลิป และวิเคราะห์ด้วย Gemini AI..."):
+        def _run_check(client):
+            tmp_video_paths = []
+            uploaded_videos = []
+            try:
                 for idx, vf in enumerate(video_files, start=1):
                     suffix = os.path.splitext(vf.name)[1] or ".mp4"
                     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                        tmp.write(vf.read())
+                        tmp.write(vf.getvalue())
                         tmp_path = tmp.name
                         tmp_video_paths.append(tmp_path)
 
@@ -378,13 +408,29 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
                     for uv in uploaded_videos
                 ]
 
-                response = client.models.generate_content(
+                return client.models.generate_content(
                     model=model_name,
                     contents=[image_part, *video_parts, prompt],
                     config=types.GenerateContentConfig(
                         temperature=0.4,
                     ),
                 )
+            finally:
+                for uv in uploaded_videos:
+                    try:
+                        client.files.delete(name=uv.name)
+                    except Exception:
+                        pass
+                for tp in tmp_video_paths:
+                    if os.path.exists(tp):
+                        try:
+                            os.remove(tp)
+                        except Exception:
+                            pass
+
+        try:
+            with st.spinner(f"⏳ กำลังอัปโหลด {len(video_files)} คลิป และวิเคราะห์ด้วย Gemini AI..."):
+                response = call_with_key_rotation(keys, _run_check)
 
             main_report, cap_options = parse_captions(response.text)
             st.session_state.last_report = main_report
@@ -398,18 +444,6 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
             st.error(f"เกิดข้อผิดพลาด: {e}")
             with st.expander("ดูรายละเอียด Error (Traceback)"):
                 st.code(traceback.format_exc())
-        finally:
-            for uv in uploaded_videos:
-                try:
-                    client.files.delete(name=uv.name)
-                except Exception:
-                    pass
-            for tp in tmp_video_paths:
-                if os.path.exists(tp):
-                    try:
-                        os.remove(tp)
-                    except Exception:
-                        pass
 
 # --- Persistent Result & Caption Picker ---
 if st.session_state.get("last_report"):
