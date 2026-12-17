@@ -1,0 +1,459 @@
+import os
+import ssl
+import tempfile
+import time
+import traceback
+import httpx2
+import streamlit as st
+from google import genai
+from google.genai import types
+
+st.set_page_config(
+    page_title="TikTok Affiliate AI Checker",
+    page_icon="🛡️",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
+
+# --- Custom Warm Editorial CSS ---
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #FAF6EE;
+        color: #4A3728;
+    }
+    .block-container {
+        padding-top: 3.2rem;
+        padding-bottom: 3rem;
+        max-width: 680px;
+    }
+    h1, h2, h3, p, label, .stMarkdown {
+        color: #4A3728 !important;
+    }
+    .top-pill-bar {
+        background-color: #F7A8D8;
+        color: #4A3728;
+        border-radius: 999px;
+        padding: 0.45rem 1rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+    .hero-box {
+        background-color: #FFFDF9;
+        border: 1px solid #E8DFD1;
+        border-radius: 18px;
+        padding: 1.35rem 1.35rem;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 4px 14px rgba(74, 55, 40, 0.05);
+    }
+    .hero-title {
+        font-size: 1.6rem;
+        font-weight: 800;
+        margin: 0 0 0.35rem 0;
+        color: #4A3728;
+        letter-spacing: -0.02em;
+    }
+    .hero-sub {
+        font-size: 0.92rem;
+        color: #7A6251;
+        margin: 0;
+        line-height: 1.45;
+    }
+    .step-badge {
+        display: inline-block;
+        background-color: #F7A8D8;
+        color: #4A3728;
+        border-radius: 999px;
+        padding: 0.2rem 0.75rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        margin-bottom: 0.35rem;
+    }
+    div.stButton > button[kind="primary"] {
+        height: 3.2rem;
+        border-radius: 999px;
+        font-size: 1.05rem;
+        font-weight: 700;
+        background-color: #4A3728;
+        border: none;
+        color: #FAF6EE !important;
+        box-shadow: 0 4px 12px rgba(74, 55, 40, 0.18);
+    }
+    div.stButton > button[kind="primary"]:hover {
+        background-color: #5C4332;
+        color: #FAF6EE !important;
+    }
+    .result-card {
+        background-color: #FFFDF9;
+        border: 1px solid #E8DFD1;
+        border-radius: 16px;
+        padding: 1.1rem 1.2rem;
+        margin-top: 0.75rem;
+        box-shadow: 0 4px 14px rgba(74, 55, 40, 0.05);
+    }
+    video {
+        max-height: 220px !important;
+        border-radius: 12px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --- Header (Top of Page) ---
+st.markdown(
+    """
+    <div class="top-pill-bar">
+        <span>🥐 Creator Studio</span>
+        <span>TikTok Shop Pre-Check</span>
+    </div>
+    <div class="hero-box">
+        <div class="hero-title" style="margin:0;">เว็บของTikkieคนหล่อเอง</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --- Hidden Settings in Sidebar ---
+if "api_key" not in st.session_state:
+    default_key = ""
+    try:
+        default_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        default_key = ""
+    st.session_state.api_key = default_key
+
+with st.sidebar:
+    st.header("⚙️ ตั้งค่า")
+    api_key = st.text_input(
+        "Gemini API Key",
+        value=st.session_state.api_key,
+        type="password",
+        placeholder="วาง API Key ที่นี่...",
+        help="ขอ API Key ฟรีได้ที่ Google AI Studio (aistudio.google.com/apikey)",
+    )
+    st.session_state.api_key = api_key
+    st.caption("🔗 [ขอ API Key ฟรีที่ Google AI Studio](https://aistudio.google.com/apikey)")
+    model_name = st.selectbox(
+        "โมเดลประมวลผล",
+        options=["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.5-pro"],
+        index=0,
+    )
+
+# --- Category Selection on Main Page ---
+category = st.selectbox(
+    "หมวดหมู่สินค้า",
+    options=[
+        "แฟชั่น / เสื้อผ้า (Fashion)",
+        "สกินแคร์ / เครื่องสำอาง (Beauty & Skincare)",
+        "อาหารเสริม / สุขภาพ (Health & Supplements)",
+        "อิเล็กทรอนิกส์ / แกดเจ็ต (Electronics)",
+        "สินค้าทั่วไป (General)",
+    ],
+)
+
+def parse_captions(raw_text: str):
+    if "===CAPTIONS_START===" in raw_text and "===CAPTIONS_END===" in raw_text:
+        main_part, rest = raw_text.split("===CAPTIONS_START===", 1)
+        cap_block, _ = rest.split("===CAPTIONS_END===", 1)
+        options = []
+        for line in cap_block.strip().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            for prefix in ("1)", "2)", "3)", "1.", "2.", "3."):
+                if line.startswith(prefix):
+                    line = line[len(prefix):].strip()
+                    break
+            if line:
+                options.append(line)
+        return main_part.strip(), options[:3]
+    return raw_text, []
+
+
+mode = st.radio(
+    "เลือกโหมดใช้งาน",
+    options=["🛡️ ตรวจคลิป & สินค้า", "✍️ คิดแคปชันจากรูป"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+
+if mode == "✍️ คิดแคปชันจากรูป":
+    st.subheader("📸 แนบรูปสินค้าเพื่อคิดแคปชัน")
+    cap_img_file = st.file_uploader(
+        "เลือกรูปสินค้า",
+        type=["jpg", "jpeg", "png", "webp"],
+        key="cap_only_img",
+        label_visibility="collapsed",
+    )
+    if cap_img_file:
+        st.image(cap_img_file, caption="รูปสินค้า", width=130)
+
+    cap_note = st.text_input(
+        "จุดเด่น / ชื่อแบรนด์เพิ่มเติม (ไม่บังคับ)",
+        placeholder="เช่น เสื้อครอปผ้าร่อง หรือ ชื่อแบรนด์...",
+        key="cap_only_note",
+    )
+
+    if st.button("✨ คิดแคปชัน 3 แบบ", type="primary", use_container_width=True, key="btn_cap_only"):
+        if not api_key:
+            st.error("กรุณาใส่ Gemini API Key ใน ⚙️ ตั้งค่า ด้านซ้ายบนก่อนนะครับ")
+        elif not cap_img_file:
+            st.warning("กรุณาอัปโหลด **รูปสินค้า** ก่อนกดคิดแคปชันครับ")
+        else:
+            try:
+                with st.spinner("⏳ กำลังวิเคราะห์รูปและแต่งแคปชัน..."):
+                    http_client = httpx2.Client(verify=ssl.create_default_context(), timeout=60.0)
+                    client = genai.Client(
+                        api_key=api_key,
+                        http_options=types.HttpOptions(httpx_client=http_client),
+                    )
+                    img_bytes = cap_img_file.getvalue()
+                    img_mime = cap_img_file.type or "image/jpeg"
+                    image_part = types.Part.from_bytes(data=img_bytes, mime_type=img_mime)
+                    note_txt = cap_note.strip() if cap_note.strip() else "(ดูจากรูปสินค้า)"
+                    cap_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียนแคปชัน TikTok Shop Affiliate
+หมวดหมู่สินค้า: {category}
+ข้อมูลเพิ่มเติม: {note_txt}
+
+ดูจาก "รูปสินค้า" ที่แนบมาโดยตรง (อ่านชื่อแบรนด์บนฉลาก สี ลาย จุดเด่น) แล้วคิดแคปชันสั้นๆ น่าซื้อ ปลอดภัยจากกฎ TikTok Shop 3 แบบที่ไม่ซ้ำซาก พร้อมใส่อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวที่เข้ากับโทนสีของสินค้า (เช่น โทนน้ำตาล/เอิร์ธโทน ใช้ 🤎🧸🥐, โทนชมพู/น่ารัก ใช้ 🩷🎀🌸, โทนคลีน/สกินแคร์ ใช้ 🫧✨🩵) และแฮชแท็กเฉพาะสินค้านี้ไม่เกิน 5 แท็กต่อแคปชัน ตอบเฉพาะรูปแบบนี้เท่านั้น:
+1) <แคปชันสั้นๆ แบบที่ 1> #แท็ก1 #แท็ก2 #แท็ก3
+2) <แคปชันสั้นๆ แบบที่ 2> #แท็ก1 #แท็ก2 #แท็ก3
+3) <แคปชันสั้นๆ แบบที่ 3> #แท็ก1 #แท็ก2 #แท็ก3"""
+                    cap_resp = client.models.generate_content(
+                        model=model_name,
+                        contents=[image_part, cap_prompt],
+                        config=types.GenerateContentConfig(temperature=0.6),
+                    )
+                    _, only_opts = parse_captions(
+                        f"===CAPTIONS_START===\n{cap_resp.text}\n===CAPTIONS_END==="
+                    )
+                    st.session_state.cap_only_options = only_opts
+            except Exception as e:
+                st.error(f"เกิดข้อผิดพลาด: {e}")
+
+    if st.session_state.get("cap_only_options"):
+        st.write("")
+        st.subheader("✍️ แคปชัน & แฮชแท็กพร้อมโพสต์")
+        for idx, opt in enumerate(st.session_state.cap_only_options, start=1):
+            st.caption(f"ตัวเลือกที่ {idx}")
+            st.code(opt, language=None)
+    st.stop()
+
+# --- Step 1: Product Image ---
+st.markdown('<span class="step-badge">ขั้นตอนที่ 1</span>', unsafe_allow_html=True)
+st.subheader("📸 รูปสินค้าจริง (จากตะกร้า)")
+product_img_file = st.file_uploader(
+    "เลือกรูปสินค้าจริง",
+    type=["jpg", "jpeg", "png", "webp"],
+    key="product_img",
+    label_visibility="collapsed",
+)
+if product_img_file:
+    st.image(product_img_file, caption="รูปสินค้าจริง", width=130)
+
+# --- Step 2: AI Video (Multiple Clips Supported) ---
+st.markdown('<span class="step-badge">ขั้นตอนที่ 2</span>', unsafe_allow_html=True)
+st.subheader("🎬 วิดีโอที่เจนจาก AI (เลือกได้หลายคลิปพร้อมกัน)")
+video_files = st.file_uploader(
+    "เลือกไฟล์วิดีโอ (เลือกหลายคลิปได้ ไม่ต้องรวมใน CapCut ก่อน)",
+    type=["mp4", "mov", "webm"],
+    accept_multiple_files=True,
+    key="ai_video",
+    label_visibility="collapsed",
+)
+if video_files:
+    st.caption(f"เลือกแล้ว {len(video_files)} คลิป: " + ", ".join(v.name for v in video_files))
+    st.video(video_files[0])
+
+# --- Step 3: Caption / Script ---
+st.markdown('<span class="step-badge">ขั้นตอนที่ 3 (ไม่บังคับ)</span>', unsafe_allow_html=True)
+st.subheader("✍️ แคปชัน / สคริปต์เสียงพากย์")
+caption_text = st.text_area(
+    "แคปชันหรือสคริปต์",
+    placeholder="วางแคปชัน แฮชแท็ก หรือสคริปต์ที่พูดในคลิปที่นี่...",
+    height=95,
+    label_visibility="collapsed",
+)
+
+# --- Analysis Prompt ---
+def build_prompt(category_name: str, caption: str) -> str:
+    caption_section = caption.strip() if caption.strip() else "(ไม่ได้ระบุแคปชัน/สคริปต์เพิ่มเติม)"
+    return f"""คุณคือผู้เชี่ยวชาญด้านนโยบาย TikTok Shop Affiliate และระบบ Computer Vision ที่คอยตรวจสอบคลิปนายหน้าก่อนโพสต์
+
+ข้อมูลสินค้า:
+- หมวดหมู่สินค้า: {category_name}
+- แคปชัน/สคริปต์เพิ่มเติม: {caption_section}
+
+ภารกิจของคุณคือเปรียบเทียบ "รูปสินค้าจริง" (ภาพแรก) กับ "วิดีโอที่เจนจาก AI" (ไฟล์วิดีโอที่แนบมา) และวิเคราะห์ตามเกณฑ์ของ TikTok Shop อย่างละเอียด โดยตอบเป็นภาษาไทยในรูปแบบ Markdown ดังนี้:
+
+### 1. สรุปผลการประเมิน: [เลือก 1 อย่าง: 🟢 ผ่าน (PASS) / 🟡 เสี่ยง (WARNING) / 🔴 ไม่ผ่าน (FAIL)]
+- สรุปสั้นๆ 2-3 บรรทัดว่าคลิปนี้ปลอดภัยพอจะลง TikTok Shop หรือไม่
+
+### 2. ความตรงปกของสินค้า (Product Match Score: X/10)
+- เปรียบเทียบสินค้าในวิดีโอกับรูปสินค้าจริง: สี, รูปทรง, แพ็กเกจ, โลโก้ และขนาด
+- ระบุจุดที่ AI เจนเพี้ยนหรือมโนเพิ่มขึ้นมา (ถ้ามี)
+
+### 3. การตรวจการละเมิดกฎ TikTok Shop (Policy & Violation Check)
+- **เสียงพูดและข้อความในคลิป/แคปชัน:** ตรวจหาคำต้องห้าม, คำอวดอ้างเกินจริง/เคลมทางการแพทย์ (เช่น หายขาด, เห็นผล 100%, รักษาโรค, ขาวทันที), การพนัน/การันตีรายได้, โปรโมชัน/ส่วนลดปลอม, และการชวนออกนอกแพลตฟอร์ม (ทัก Line, แอด Facebook, ทิ้งเบอร์/QR Code)
+- **ภาพและคุณภาพวิดีโอ:** ตรวจหาภาพนิ่งเกินไป/ไม่มีการเคลื่อนไหว (Static Image / Low-Quality Content), ภาพ Before-After เกินจริง, ภาพล่อแหลม/อนาจาร/ความรุนแรง, ผู้เยาว์ในบริบทไม่เหมาะสม, โลโก้/ของปลอมละเมิดลิขสิทธิ์, ลายน้ำแพลตฟอร์มอื่น, หรือความไม่สมจริงที่อาจทำให้ผู้ซื้อเข้าใจผิด (Misleading)
+- **ป้าย AI-generated:** แนะนำว่าคลิปนี้ควรกดเปิดป้าย "เนื้อหาที่สร้างโดย AI" ตอนโพสต์หรือไม่
+
+### 4. คำแนะนำในการแก้ไข (ถ้ามี)
+- บอกสิ่งที่ต้องแก้ให้ตรงจุด (ถ้าไม่ผ่านหรือมีจุดเสี่ยง)
+
+จากนั้นให้สรุป **แคปชันสั้นๆ 3 ตัวเลือก + อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวตามโทนสีสินค้า + แฮชแท็กไม่เกิน 5 แท็ก** ที่ตรงกับสินค้าและแบรนด์ในรูปจริงที่สุด (ห้ามซ้ำซาก) โดยคั่นด้วยรูปแบบนี้เป๊ะๆ ที่ท้ายสุดของคำตอบ:
+===CAPTIONS_START===
+1) <แคปชันสั้นๆ แบบที่ 1> #แท็ก1 #แท็ก2 #แท็ก3
+2) <แคปชันสั้นๆ แบบที่ 2> #แท็ก1 #แท็ก2 #แท็ก3
+3) <แคปชันสั้นๆ แบบที่ 3> #แท็ก1 #แท็ก2 #แท็ก3
+===CAPTIONS_END===
+"""
+
+@st.dialog("📋 ผลการตรวจสอบคลิป", width="large")
+def show_result_popup(result_text: str):
+    if "🟢" in result_text or "PASS" in result_text:
+        st.success("🟢 ผ่าน (PASS) — คลิปนี้ปลอดภัย พร้อมโพสต์ลง TikTok Shop!")
+    elif "🟡" in result_text or "WARNING" in result_text:
+        st.warning("🟡 เสี่ยง (WARNING) — ควรแก้ไขจุดเสี่ยงตามคำแนะนำด้านล่างก่อนโพสต์")
+    else:
+        st.error("🔴 ไม่ผ่าน (FAIL) — พบความเสี่ยงละเมิดกฎ ไม่แนะนำให้โพสต์")
+
+    st.markdown(result_text)
+
+
+st.write("")
+
+# --- Run Check ---
+if st.button("🔍 ตรวจสอบคลิปและสินค้า", type="primary", use_container_width=True):
+    if not api_key:
+        st.error("กรุณาใส่ Gemini API Key ใน ⚙️ ตั้งค่า ด้านซ้ายบนก่อนนะครับ")
+    elif not product_img_file or not video_files:
+        st.warning("กรุณาอัปโหลดทั้ง **รูปสินค้าจริง** และ **วิดีโอที่เจนจาก AI** อย่างน้อย 1 คลิปก่อนกดตรวจสอบครับ")
+    else:
+        http_client = httpx2.Client(verify=ssl.create_default_context(), timeout=120.0)
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(httpx_client=http_client),
+        )
+        tmp_video_paths = []
+        uploaded_videos = []
+
+        try:
+            with st.spinner(f"⏳ กำลังอัปโหลด {len(video_files)} คลิป และวิเคราะห์ด้วย Gemini AI..."):
+                for idx, vf in enumerate(video_files, start=1):
+                    suffix = os.path.splitext(vf.name)[1] or ".mp4"
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                        tmp.write(vf.read())
+                        tmp_path = tmp.name
+                        tmp_video_paths.append(tmp_path)
+
+                    up_vid = client.files.upload(file=tmp_path)
+                    while up_vid.state.name == "PROCESSING":
+                        time.sleep(2)
+                        up_vid = client.files.get(name=up_vid.name)
+
+                    if up_vid.state.name == "FAILED":
+                        raise RuntimeError(f"การประมวลผลไฟล์วิดีโอคลิปที่ {idx} ({vf.name}) ล้มเหลว")
+                    uploaded_videos.append(up_vid)
+
+                prompt = build_prompt(category, caption_text)
+                if len(video_files) > 1:
+                    clip_names = ", ".join(f"คลิปที่ {i}: {v.name}" for i, v in enumerate(video_files, start=1))
+                    prompt += f"\n\nหมายเหตุ: มีการแนบวิดีโอทั้งหมด {len(video_files)} คลิป ({clip_names}) กรุณาระบุแยกให้ชัดเจนว่าคลิปไหนผ่านหรือคลิปไหนเพี้ยน/ควรตัดทิ้ง"
+
+                img_bytes = product_img_file.getvalue()
+                img_mime = product_img_file.type or "image/jpeg"
+                image_part = types.Part.from_bytes(data=img_bytes, mime_type=img_mime)
+                video_parts = [
+                    types.Part.from_uri(
+                        file_uri=uv.uri,
+                        mime_type=uv.mime_type or "video/mp4",
+                    )
+                    for uv in uploaded_videos
+                ]
+
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[image_part, *video_parts, prompt],
+                    config=types.GenerateContentConfig(
+                        temperature=0.4,
+                    ),
+                )
+
+            main_report, cap_options = parse_captions(response.text)
+            st.session_state.last_report = main_report
+            st.session_state.caption_options = cap_options
+            st.session_state.last_category = category
+
+            st.success("✅ วิเคราะห์เสร็จเรียบร้อย!")
+            show_result_popup(main_report)
+
+        except Exception as e:
+            st.error(f"เกิดข้อผิดพลาด: {e}")
+            with st.expander("ดูรายละเอียด Error (Traceback)"):
+                st.code(traceback.format_exc())
+        finally:
+            for uv in uploaded_videos:
+                try:
+                    client.files.delete(name=uv.name)
+                except Exception:
+                    pass
+            for tp in tmp_video_paths:
+                if os.path.exists(tp):
+                    try:
+                        os.remove(tp)
+                    except Exception:
+                        pass
+
+# --- Persistent Result & Caption Picker ---
+if st.session_state.get("last_report"):
+    st.markdown('<div class="result-card">', unsafe_allow_html=True)
+    st.markdown(st.session_state.last_report)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+if st.session_state.get("caption_options"):
+    st.write("")
+    st.subheader("✍️ แคปชัน & แฮชแท็กพร้อมโพสต์ (เลือกกด Copy)")
+    for idx, opt in enumerate(st.session_state.caption_options, start=1):
+        st.caption(f"ตัวเลือกที่ {idx}")
+        st.code(opt, language=None)
+
+    if st.button("🎲 สุ่มแคปชันใหม่ 3 แบบ", use_container_width=True):
+        if not api_key:
+            st.error("กรุณาใส่ Gemini API Key ใน ⚙️ ตั้งค่า ก่อนสุ่มใหม่ครับ")
+        else:
+            try:
+                with st.spinner("กำลังสุ่มแคปชันใหม่..."):
+                    http_client = httpx2.Client(verify=ssl.create_default_context(), timeout=60.0)
+                    client = genai.Client(
+                        api_key=api_key,
+                        http_options=types.HttpOptions(httpx_client=http_client),
+                    )
+                    regen_prompt = f"""จากข้อมูลสินค้าและผลวิเคราะห์นี้:
+{st.session_state.last_report}
+
+หมวดหมู่: {st.session_state.get('last_category', category)}
+
+ช่วยคิดแคปชันสั้นๆ ใหม่ทั้งหมด 3 แบบที่แตกต่างจากเดิม สดใหม่ ปลอดภัยจากกฎ TikTok Shop พร้อมใส่อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวที่เข้ากับโทนสีสินค้า และแฮชแท็กเฉพาะสินค้านี้ไม่เกิน 5 แท็กต่อแคปชัน ตอบเฉพาะรูปแบบนี้เท่านั้น:
+1) <แคปชันสั้นๆ แบบที่ 1> #แท็ก1 #แท็ก2 #แท็ก3
+2) <แคปชันสั้นๆ แบบที่ 2> #แท็ก1 #แท็ก2 #แท็ก3
+3) <แคปชันสั้นๆ แบบที่ 3> #แท็ก1 #แท็ก2 #แท็ก3"""
+                    regen_resp = client.models.generate_content(
+                        model=model_name,
+                        contents=[regen_prompt],
+                        config=types.GenerateContentConfig(temperature=0.8),
+                    )
+                    _, new_opts = parse_captions(
+                        f"===CAPTIONS_START===\n{regen_resp.text}\n===CAPTIONS_END==="
+                    )
+                    if new_opts:
+                        st.session_state.caption_options = new_opts
+                        st.rerun()
+            except Exception as e:
+                st.error(f"สุ่มแคปชันไม่สำเร็จ: {e}")
