@@ -347,6 +347,7 @@ if mode == "🎬 เขียน Prompt Meta AI":
     shot_style = st.selectbox(
         "สไตล์ช็อตวิดีโอที่ต้องการ",
         options=[
+            "แนวโกดังไม่เห็นหน้า โชว์สินค้าใหญ่ (Faceless Warehouse)",
             "ถ่ายหน้ากระจก (Mirror Selfie)",
             "ใช้งานจริงในชีวิตประจำวัน (Lifestyle)",
             "ซูมใกล้โชว์เนื้อ/รายละเอียดสินค้า (Close-up)",
@@ -387,7 +388,7 @@ if mode == "🎬 เขียน Prompt Meta AI":
 1. **ล็อกเฉพาะตัวสินค้า:** ให้ขึ้นต้นด้วยคำสั่งล็อกสินค้าจากภาพ เช่น `Keep the exact same product from the attached image without altering its color, pattern, or shape.` (ห้ามบรรยายรายละเอียดสินค้าซ้ำจนเพี้ยน)
 2. **สร้างคนและฉากแบบถ่ายมือถือจริง:** ให้ระบุว่า `Show a Thai person naturally wearing/holding this exact product in a casual handheld iPhone video, natural indoor daylight.`
 {change_rule}
-4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting)
+4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) และให้ลงท้ายทุก Prompt ด้วย `silent video, no speech, no voiceover` เพื่อไม่ให้มีเสียงพูดภาษาอังกฤษ
 
 ตอบเฉพาะรูปแบบนี้เท่านั้น (แต่ละบรรทัดคือ 1 Prompt พร้อมก๊อปปี้):
 1) <English Prompt 1>
