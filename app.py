@@ -1,3 +1,4 @@
+import base64
 import os
 import ssl
 import subprocess
@@ -251,8 +252,11 @@ if mode == "✂️ ตัดต่อ & รวมคลิป":
     if video_sources:
         for idx, vf in enumerate(video_sources, start=1):
             with st.expander(f"🎬 คลิปที่ {idx}: {vf['name']}", expanded=True):
-                cur_start = st.session_state.get(f"slider_{idx}", (0.0, 10.0))[0]
-                st.video(vf["bytes"], start_time=int(cur_start))
+                b64_vid = base64.b64encode(vf["bytes"]).decode("utf-8")
+                st.markdown(
+                    f'<video controls playsinline webkit-playsinline preload="metadata" style="width:100%; max-height:220px; border-radius:12px;"><source src="data:video/mp4;base64,{b64_vid}" type="video/mp4"></video>',
+                    unsafe_allow_html=True,
+                )
                 start_t, end_t = st.slider(
                     "เลื่อนเลือกช่วงเวลาที่ต้องการเก็บ (วินาที)",
                     min_value=0.0,
