@@ -395,9 +395,12 @@ if mode == "🎬 เขียน Prompt Meta AI":
 หมวดหมู่สินค้า: {category}
 สไตล์ช็อตที่ต้องการ: {shot_style}
 
-เขียน Prompt ภาษาอังกฤษสั้นๆ 1-2 ประโยค มาให้ 3 แบบ โดยยึดกฎนี้เด็ดขาด:
-1. **ล็อกเฉพาะตัวสินค้า:** ให้ขึ้นต้นด้วยคำสั่งล็อกสินค้าจากภาพ เช่น `Keep the exact same product from the attached image without altering its color, pattern, or shape.` (ห้ามบรรยายรายละเอียดสินค้าซ้ำจนเพี้ยน)
-2. **สร้างคนและฉากแบบถ่ายมือถือจริง:** ให้ระบุว่า `Show a Thai person naturally wearing/holding this exact product in a casual handheld iPhone video, natural indoor daylight.`
+เขียน Prompt ภาษาอังกฤษสั้นๆ 1-2 ประโยค มาให้ **3 ช็อตเรียงต่อเนื่องกัน (Shot 1 -> Shot 2 -> Shot 3)** เพื่อเอาไปเจนใน Meta AI แล้วนำมาตัดต่อรวมกันเป็นคลิปเดียว โดยยึดกฎนี้เด็ดขาด:
+- **ช็อตที่ 1 (เปิดคลิป):** ถือหรือวางสินค้าเด่นๆ ในฉากที่เลือก
+- **ช็อตที่ 2 (ตอนใช้งาน):** มือกำลังทดลองใช้งานสินค้าจริงอย่างเป็นธรรมชาติ (ในฉากเดิม)
+- **ช็อตที่ 3 (ซูมโชว์ดีเทล):** ซูมใกล้โชว์รายละเอียด ปุ่ม ฉลาก หรือเนื้อสัมผัสของสินค้าชัดๆ (ในฉากเดิม)
+1. **ล็อกเฉพาะตัวสินค้า:** ให้ขึ้นต้นทุกช็อตด้วยคำสั่งล็อกสินค้าจากภาพ เช่น `Keep the exact same product from the attached image without altering its color, pattern, or shape.` (ห้ามบรรยายรายละเอียดสินค้าซ้ำจนเพี้ยน)
+2. **สไตล์ถ่ายมือถือจริง (Faceless ถ้าเลือกแนวไม่เห็นหน้า):** ใช้ `casual handheld iPhone video, natural indoor daylight`
 {change_rule}
 4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) และให้ลงท้ายทุก Prompt ด้วย `silent video, no speech, no voiceover` เพื่อไม่ให้มีเสียงพูดภาษาอังกฤษ
 
@@ -422,9 +425,11 @@ if mode == "🎬 เขียน Prompt Meta AI":
 
     if st.session_state.get("prompt_only_options"):
         st.write("")
-        st.subheader("🎬 Prompt พร้อมก๊อปปี้ไปใส่ Meta AI")
+        st.subheader("🎬 Prompt เรียง 3 ช็อตต่อเนื่อง (ก๊อปปี้ไปใส่ Meta AI)")
+        shot_labels = ["ช็อตที่ 1 (เปิดคลิป)", "ช็อตที่ 2 (ตอนใช้งาน)", "ช็อตที่ 3 (ซูมโชว์ดีเทล)"]
         for idx, opt in enumerate(st.session_state.prompt_only_options, start=1):
-            st.caption(f"Prompt แบบที่ {idx}")
+            label = shot_labels[idx - 1] if idx <= len(shot_labels) else f"ช็อตที่ {idx}"
+            st.caption(label)
             st.code(opt, language=None)
     st.stop()
 
