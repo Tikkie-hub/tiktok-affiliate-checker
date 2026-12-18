@@ -245,15 +245,14 @@ if mode == "✂️ ตัดต่อ & รวมคลิป":
         for idx, vf in enumerate(edit_videos, start=1):
             with st.expander(f"🎬 คลิปที่ {idx}: {vf.name}", expanded=True):
                 st.video(vf)
-                c1, c2 = st.columns(2)
-                with c1:
-                    start_t = st.number_input(
-                        "เริ่มวินาทีที่", min_value=0.0, max_value=60.0, value=0.0, step=0.5, key=f"start_{idx}"
-                    )
-                with c2:
-                    end_t = st.number_input(
-                        "จบวินาทีที่", min_value=0.5, max_value=60.0, value=10.0, step=0.5, key=f"end_{idx}"
-                    )
+                start_t, end_t = st.slider(
+                    "เลื่อนเลือกช่วงเวลาที่ต้องการเก็บ (วินาที)",
+                    min_value=0.0,
+                    max_value=15.0,
+                    value=(0.0, 10.0),
+                    step=0.5,
+                    key=f"slider_{idx}",
+                )
                 trims.append((vf, start_t, end_t))
 
         sharpen = st.checkbox("✨ เพิ่มความคมชัด (Sharpen) ให้ภาพคมขึ้น", value=True)
