@@ -367,6 +367,13 @@ if mode == "🎬 เขียน Prompt Meta AI":
         key="prompt_shot_style",
     )
 
+    voice_gender = st.radio(
+        "สไตล์เสียงพากย์ภาษาไทย",
+        options=["👩 ผู้หญิง (ค่ะ/นะคะ)", "👨 ผู้ชาย (ครับ/นะครับ)"],
+        horizontal=True,
+        key="prompt_voice_gender",
+    )
+
     prompt_note = st.text_input(
         "เพิ่มเติมฉาก/ชุดที่อยากเปลี่ยน (ไม่บังคับ)",
         placeholder="เช่น ฉากคาเฟ่, เปลี่ยนกางเกงเป็นยีนส์สีดำ...",
@@ -404,10 +411,13 @@ if mode == "🎬 เขียน Prompt Meta AI":
 {change_rule}
 4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) และให้ลงท้ายทุก Prompt ด้วย `silent video, no speech, no voiceover` เพื่อไม่ให้มีเสียงพูดภาษาอังกฤษ
 
-ตอบเฉพาะรูปแบบนี้เท่านั้น (แต่ละบรรทัดคือ 1 Prompt พร้อมก๊อปปี้):
-1) <English Prompt 1>
-2) <English Prompt 2>
-3) <English Prompt 3>"""
+ตอบเฉพาะรูปแบบนี้เท่านั้น (3 ช็อต + สคริปต์เสียงพากย์ภาษาไทย 10-15 วิ ใช้คำลงท้ายแบบ {voice_gender} และปลอดภัยจากกฎ AD-01..10):
+===VOICE_START===
+<สคริปต์เสียงพากย์ภาษาไทยสั้นๆ 10-15 วิ เกี่ยวกับสินค้าในรูป ใช้คำลงท้ายแบบ {voice_gender} ชวนกดตะกร้าซ้ายมือ>
+===VOICE_END===
+1) <English Prompt Shot 1>
+2) <English Prompt Shot 2>
+3) <English Prompt Shot 3>"""
                     resp = call_with_key_rotation(
                         keys,
                         lambda c: c.models.generate_content(
@@ -416,15 +426,25 @@ if mode == "🎬 เขียน Prompt Meta AI":
                             config=types.GenerateContentConfig(temperature=0.6),
                         ),
                     )
+                    raw_p = resp.text
+                    voice_script = ""
+                    if "===VOICE_START===" in raw_p and "===VOICE_END===" in raw_p:
+                        _, v_rest = raw_p.split("===VOICE_START===", 1)
+                        voice_script, raw_p = v_rest.split("===VOICE_END===", 1)
+                        voice_script = voice_script.strip()
                     _, p_opts = parse_captions(
-                        f"===CAPTIONS_START===\n{resp.text}\n===CAPTIONS_END==="
+                        f"===CAPTIONS_START===\n{raw_p}\n===CAPTIONS_END==="
                     )
+                    st.session_state.prompt_voice_script = voice_script
                     st.session_state.prompt_only_options = p_opts
             except Exception as e:
                 st.error(f"เกิดข้อผิดพลาด: {e}")
 
     if st.session_state.get("prompt_only_options"):
         st.write("")
+        if st.session_state.get("prompt_voice_script"):
+            st.subheader("🎙️ สคริปต์เสียงพากย์ภาษาไทย (กด Copy ไปใส่ใน TikTok/CapCut)")
+            st.code(st.session_state.prompt_voice_script, language=None)
         st.subheader("🎬 Prompt เรียง 3 ช็อตต่อเนื่อง (ก๊อปปี้ไปใส่ Meta AI)")
         shot_labels = ["ช็อตที่ 1 (เปิดคลิป)", "ช็อตที่ 2 (ตอนใช้งาน)", "ช็อตที่ 3 (ซูมโชว์ดีเทล)"]
         for idx, opt in enumerate(st.session_state.prompt_only_options, start=1):
