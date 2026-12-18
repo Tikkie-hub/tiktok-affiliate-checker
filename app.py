@@ -251,7 +251,8 @@ if mode == "✂️ ตัดต่อ & รวมคลิป":
     if video_sources:
         for idx, vf in enumerate(video_sources, start=1):
             with st.expander(f"🎬 คลิปที่ {idx}: {vf['name']}", expanded=True):
-                st.video(vf["bytes"])
+                cur_start = st.session_state.get(f"slider_{idx}", (0.0, 10.0))[0]
+                st.video(vf["bytes"], start_time=int(cur_start))
                 start_t, end_t = st.slider(
                     "เลื่อนเลือกช่วงเวลาที่ต้องการเก็บ (วินาที)",
                     min_value=0.0,
