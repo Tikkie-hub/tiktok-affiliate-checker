@@ -240,11 +240,18 @@ if mode == "✂️ ตัดต่อ & รวมคลิป":
         key="edit_videos_upload",
     )
 
-    trims = []
+    video_sources = []
     if edit_videos:
-        for idx, vf in enumerate(edit_videos, start=1):
-            with st.expander(f"🎬 คลิปที่ {idx}: {vf.name}", expanded=True):
-                st.video(vf)
+        video_sources = [{"name": vf.name, "bytes": vf.getvalue()} for vf in edit_videos]
+    elif st.session_state.get("checked_videos"):
+        st.info(f"📥 ดึงคลิปจากหน้าตรวจสอบมาให้อัตโนมัติ ({len(st.session_state.checked_videos)} คลิป)")
+        video_sources = st.session_state.checked_videos
+
+    trims = []
+    if video_sources:
+        for idx, vf in enumerate(video_sources, start=1):
+            with st.expander(f"🎬 คลิปที่ {idx}: {vf['name']}", expanded=True):
+                st.video(vf["bytes"])
                 start_t, end_t = st.slider(
                     "เลื่อนเลือกช่วงเวลาที่ต้องการเก็บ (วินาที)",
                     min_value=0.0,
@@ -266,9 +273,9 @@ if mode == "✂️ ตัดต่อ & รวมคลิป":
                     for idx, (vf, s_t, e_t) in enumerate(trims, start=1):
                         if e_t <= s_t:
                             raise ValueError(f"คลิปที่ {idx}: เวลาจบต้องมากกว่าเวลาเริ่ม")
-                        suffix = os.path.splitext(vf.name)[1] or ".mp4"
+                        suffix = os.path.splitext(vf["name"])[1] or ".mp4"
                         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tf:
-                            tf.write(vf.getvalue())
+                            tf.write(vf["bytes"])
                             in_p = tf.name
                             tmp_files.append(in_p)
 
@@ -638,6 +645,9 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
             st.session_state.last_report = main_report
             st.session_state.caption_options = cap_options
             st.session_state.last_category = category
+            st.session_state.checked_videos = [
+                {"name": vf.name, "bytes": vf.getvalue()} for vf in video_files
+            ]
 
             st.success("✅ วิเคราะห์เสร็จเรียบร้อย!")
             show_result_popup(main_report)
