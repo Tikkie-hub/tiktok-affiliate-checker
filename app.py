@@ -574,7 +574,15 @@ def build_prompt(category_name: str, caption: str) -> str:
 ### 4. คำแนะนำในการแก้ไข (ถ้ามี)
 - บอกสิ่งที่ต้องแก้ให้ตรงจุด (ถ้าไม่ผ่านหรือมีจุดเสี่ยง)
 
-จากนั้นให้สรุป **แคปชันสั้นๆ 3 ตัวเลือก + อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวตามโทนสีสินค้า + แฮชแท็กไม่เกิน 5 แท็ก** ที่ตรงกับสินค้าและแบรนด์ในรูปจริงที่สุด (ห้ามซ้ำซาก) โดยคั่นด้วยรูปแบบนี้เป๊ะๆ ที่ท้ายสุดของคำตอบ:
+จากนั้นให้สรุป 2 ส่วนที่ท้ายสุดของคำตอบตามรูปแบบนี้เป๊ะๆ:
+1. **ข้อความเปิดคลิปภาษาอังกฤษสั้นๆ 3 แบบ** (2-5 คำ สำหรับแปะหน้าจอคลิป ให้เข้ากับสินค้าและดูเป็นธรรมชาติ)
+2. **แคปชันสั้นๆ 3 ตัวเลือก + อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวตามโทนสีสินค้า + แฮชแท็กไม่เกิน 5 แท็ก** ที่ตรงกับสินค้าและแบรนด์ในรูปจริงที่สุด (ห้ามซ้ำซาก)
+
+===HOOKS_START===
+1) <Short English Hook 1>
+2) <Short English Hook 2>
+3) <Short English Hook 3>
+===HOOKS_END===
 ===CAPTIONS_START===
 1) <แคปชันสั้นๆ แบบที่ 1> #แท็ก1 #แท็ก2 #แท็ก3
 2) <แคปชันสั้นๆ แบบที่ 2> #แท็ก1 #แท็ก2 #แท็ก3
@@ -664,8 +672,19 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
             with st.spinner(f"⏳ กำลังอัปโหลด {len(video_files)} คลิป และวิเคราะห์ด้วย Gemini AI..."):
                 response = call_with_key_rotation(keys, _run_check)
 
-            main_report, cap_options = parse_captions(response.text)
+            raw_resp = response.text
+            hook_options = []
+            if "===HOOKS_START===" in raw_resp and "===HOOKS_END===" in raw_resp:
+                _, h_rest = raw_resp.split("===HOOKS_START===", 1)
+                h_block, _ = h_rest.split("===HOOKS_END===", 1)
+                _, hook_options = parse_captions(
+                    f"===CAPTIONS_START===\n{h_block}\n===CAPTIONS_END==="
+                )
+            main_report, cap_options = parse_captions(raw_resp)
+            if "===HOOKS_START===" in main_report:
+                main_report = main_report.split("===HOOKS_START===", 1)[0].strip()
             st.session_state.last_report = main_report
+            st.session_state.last_hooks = hook_options
             st.session_state.caption_options = cap_options
             st.session_state.last_category = category
             st.session_state.checked_videos = [
@@ -685,6 +704,13 @@ if st.session_state.get("last_report"):
     st.markdown('<div class="result-card">', unsafe_allow_html=True)
     st.markdown(st.session_state.last_report)
     st.markdown("</div>", unsafe_allow_html=True)
+
+if st.session_state.get("last_hooks"):
+    st.write("")
+    st.subheader("📌 ข้อความเปิดคลิปภาษาอังกฤษสั้นๆ (กด Copy)")
+    for idx, h_opt in enumerate(st.session_state.last_hooks, start=1):
+        st.caption(f"แบบที่ {idx}")
+        st.code(h_opt, language=None)
 
 if st.session_state.get("caption_options"):
     st.write("")
