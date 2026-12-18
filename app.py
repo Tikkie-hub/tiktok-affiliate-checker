@@ -1,5 +1,6 @@
 import os
 import ssl
+import subprocess
 import tempfile
 import time
 import traceback
@@ -225,10 +226,112 @@ def parse_captions(raw_text: str):
 
 mode = st.radio(
     "เลือกโหมดใช้งาน",
-    options=["🛡️ ตรวจคลิป & สินค้า", "✍️ คิดแคปชันจากรูป", "🎬 เขียน Prompt Meta AI"],
+    options=["🛡️ ตรวจคลิป & สินค้า", "✍️ คิดแคปชันจากรูป", "🎬 เขียน Prompt Meta AI", "✂️ ตัดต่อ & รวมคลิป"],
     horizontal=True,
     label_visibility="collapsed",
 )
+
+if mode == "✂️ ตัดต่อ & รวมคลิป":
+    st.subheader("✂️ ตัดช็อตที่ไม่ต้องการ & รวมคลิป (คมชัดสูง)")
+    edit_videos = st.file_uploader(
+        "อัปโหลดคลิปจาก Meta AI (เลือกได้หลายคลิป)",
+        type=["mp4", "mov", "webm"],
+        accept_multiple_files=True,
+        key="edit_videos_upload",
+    )
+
+    trims = []
+    if edit_videos:
+        for idx, vf in enumerate(edit_videos, start=1):
+            with st.expander(f"🎬 คลิปที่ {idx}: {vf.name}", expanded=True):
+                st.video(vf)
+                c1, c2 = st.columns(2)
+                with c1:
+                    start_t = st.number_input(
+                        "เริ่มวินาทีที่", min_value=0.0, max_value=60.0, value=0.0, step=0.5, key=f"start_{idx}"
+                    )
+                with c2:
+                    end_t = st.number_input(
+                        "จบวินาทีที่", min_value=0.5, max_value=60.0, value=10.0, step=0.5, key=f"end_{idx}"
+                    )
+                trims.append((vf, start_t, end_t))
+
+        sharpen = st.checkbox("✨ เพิ่มความคมชัด (Sharpen) ให้ภาพคมขึ้น", value=True)
+
+        if st.button("🎬 ตัดต่อ & รวมคลิป", type="primary", use_container_width=True, key="btn_merge_vid"):
+            tmp_files = []
+            seg_files = []
+            out_path = None
+            try:
+                with st.spinner("⏳ กำลังตัดต่อและรวมคลิปคุณภาพสูง... (10-30 วินาที)"):
+                    for idx, (vf, s_t, e_t) in enumerate(trims, start=1):
+                        if e_t <= s_t:
+                            raise ValueError(f"คลิปที่ {idx}: เวลาจบต้องมากกว่าเวลาเริ่ม")
+                        suffix = os.path.splitext(vf.name)[1] or ".mp4"
+                        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tf:
+                            tf.write(vf.getvalue())
+                            in_p = tf.name
+                            tmp_files.append(in_p)
+
+                        seg_p = in_p + f"_seg{idx}.mp4"
+                        seg_files.append(seg_p)
+
+                        vf_filter = "unsharp=5:5:0.8:3:3:0.4" if sharpen else "null"
+                        cmd = [
+                            "ffmpeg", "-y",
+                            "-ss", str(s_t),
+                            "-to", str(e_t),
+                            "-i", in_p,
+                            "-vf", vf_filter,
+                            "-c:v", "libx264", "-crf", "17", "-preset", "fast",
+                            "-an",
+                            seg_p,
+                        ]
+                        res = subprocess.run(cmd, capture_output=True, text=True)
+                        if res.returncode != 0:
+                            raise RuntimeError(f"ตัดคลิปที่ {idx} ไม่สำเร็จ: {res.stderr[-300:]}")
+
+                    list_path = tmp_files[0] + "_list.txt"
+                    tmp_files.append(list_path)
+                    with open(list_path, "w", encoding="utf-8") as lf:
+                        for sp in seg_files:
+                            lf.write(f"file '{sp}'\n")
+
+                    out_path = tmp_files[0] + "_merged.mp4"
+                    concat_cmd = [
+                        "ffmpeg", "-y",
+                        "-f", "concat", "-safe", "0",
+                        "-i", list_path,
+                        "-c", "copy",
+                        out_path,
+                    ]
+                    res_c = subprocess.run(concat_cmd, capture_output=True, text=True)
+                    if res_c.returncode != 0:
+                        raise RuntimeError(f"รวมคลิปไม่สำเร็จ: {res_c.stderr[-300:]}")
+
+                    with open(out_path, "rb") as f:
+                        st.session_state.merged_video_bytes = f.read()
+                st.success("✅ ตัดต่อและรวมคลิปเสร็จเรียบร้อย!")
+            except Exception as e:
+                st.error(f"เกิดข้อผิดพลาด: {e}")
+            finally:
+                for p in tmp_files + seg_files + ([out_path] if out_path else []):
+                    if p and os.path.exists(p):
+                        try:
+                            os.remove(p)
+                        except Exception:
+                            pass
+
+    if st.session_state.get("merged_video_bytes"):
+        st.video(st.session_state.merged_video_bytes)
+        st.download_button(
+            "⬇️ ดาวน์โหลดคลิปที่รวมแล้ว (.mp4)",
+            data=st.session_state.merged_video_bytes,
+            file_name="tiktok_merged_hd.mp4",
+            mime="video/mp4",
+            use_container_width=True,
+        )
+    st.stop()
 
 if mode == "🎬 เขียน Prompt Meta AI":
     st.subheader("📸 แนบรูปสินค้าเพื่อเขียน Prompt")
