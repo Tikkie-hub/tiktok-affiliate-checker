@@ -703,6 +703,18 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
             main_report, cap_options = parse_captions(raw_resp)
             if "===HOOKS_START===" in main_report:
                 main_report = main_report.split("===HOOKS_START===", 1)[0].strip()
+            if not hook_options:
+                h_resp = call_with_key_rotation(
+                    keys,
+                    lambda c: c.models.generate_content(
+                        model=model_name,
+                        contents=[f"จากสินค้านี้:\n{main_report[:600]}\n\nคิดข้อความเปิดคลิปภาษาอังกฤษสั้นๆ 2-5 คำ 3 แบบ ตอบเฉพาะ:\n1) <Hook 1>\n2) <Hook 2>\n3) <Hook 3>"],
+                        config=types.GenerateContentConfig(temperature=0.6),
+                    ),
+                )
+                _, hook_options = parse_captions(
+                    f"===CAPTIONS_START===\n{h_resp.text}\n===CAPTIONS_END==="
+                )
             st.session_state.last_report = main_report
             st.session_state.last_hooks = hook_options
             st.session_state.caption_options = cap_options
