@@ -276,15 +276,15 @@ if mode == "🎬 เขียน Prompt Meta AI":
                         if extra_txt
                         else "3. ไม่ต้องเปลี่ยนฉากหรือชุด ให้ใช้ภาพต้นฉบับ 100%"
                     )
-                    meta_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียน Prompt สำหรับ Meta AI Video (โหมด Image-to-Video ที่ผู้ใช้แนบรูปสินค้าจริงเข้าไปแล้ว)
+                    meta_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียน Prompt สำหรับ Meta AI Video (โหมดที่ผู้ใช้แนบเฉพาะ "รูปสินค้า" เข้าไป แล้วให้ Meta AI สร้างคน/นางแบบมาใส่หรือถือสินค้านั้น)
 หมวดหมู่สินค้า: {category}
 สไตล์ช็อตที่ต้องการ: {shot_style}
 
 เขียน Prompt ภาษาอังกฤษสั้นๆ 1-2 ประโยค มาให้ 3 แบบ โดยยึดกฎนี้เด็ดขาด:
-1. **ห้ามบรรยายหน้าตาคน สีเสื้อ หรือรายละเอียดสินค้าซ้ำ** เพราะ Meta AI เห็นรูปที่แนบอยู่แล้ว (การบรรยายซ้ำจะทำให้ AI วาดรูปใหม่ขึ้นมาแทน)
-2. ให้ขึ้นต้นด้วยคำสั่งล็อกภาพเดิม เช่น `Animate this exact photo, keep the exact same product and person.` แล้วตามด้วย **การขยับ (Motion)** เบาๆ ที่เป็นธรรมชาติ (เช่น หันข้างเล็กน้อย ขยับตัวเบาๆ จับชายเสื้อ หรือขยับกล้องมือถือเล็กน้อย)
+1. **ล็อกเฉพาะตัวสินค้า:** ให้ขึ้นต้นด้วยคำสั่งล็อกสินค้าจากภาพ เช่น `Keep the exact same product from the attached image without altering its color, pattern, or shape.` (ห้ามบรรยายรายละเอียดสินค้าซ้ำจนเพี้ยน)
+2. **สร้างคนและฉากแบบถ่ายมือถือจริง:** ให้ระบุว่า `Show a Thai person naturally wearing/holding this exact product in a casual handheld iPhone video, natural indoor daylight.`
 {change_rule}
-4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) ให้ใช้ฟีล `natural handheld smartphone movement`
+4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting)
 
 ตอบเฉพาะรูปแบบนี้เท่านั้น (แต่ละบรรทัดคือ 1 Prompt พร้อมก๊อปปี้):
 1) <English Prompt 1>
