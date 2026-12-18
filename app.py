@@ -225,10 +225,88 @@ def parse_captions(raw_text: str):
 
 mode = st.radio(
     "เลือกโหมดใช้งาน",
-    options=["🛡️ ตรวจคลิป & สินค้า", "✍️ คิดแคปชันจากรูป"],
+    options=["🛡️ ตรวจคลิป & สินค้า", "✍️ คิดแคปชันจากรูป", "🎬 เขียน Prompt Meta AI"],
     horizontal=True,
     label_visibility="collapsed",
 )
+
+if mode == "🎬 เขียน Prompt Meta AI":
+    st.subheader("📸 แนบรูปสินค้าเพื่อเขียน Prompt")
+    prompt_img_file = st.file_uploader(
+        "เลือกรูปสินค้า",
+        type=["jpg", "jpeg", "png", "webp"],
+        key="prompt_only_img",
+        label_visibility="collapsed",
+    )
+    if prompt_img_file:
+        st.image(prompt_img_file, caption="รูปสินค้า", width=130)
+
+    shot_style = st.selectbox(
+        "สไตล์ช็อตวิดีโอที่ต้องการ",
+        options=[
+            "ถ่ายหน้ากระจก (Mirror Selfie)",
+            "ใช้งานจริงในชีวิตประจำวัน (Lifestyle)",
+            "ซูมใกล้โชว์เนื้อ/รายละเอียดสินค้า (Close-up)",
+            "หมุนโชว์รอบตัว/เปลี่ยนมุมกล้อง (Dynamic Showcase)",
+        ],
+        key="prompt_shot_style",
+    )
+
+    prompt_note = st.text_input(
+        "เพิ่มเติมฉาก/ชุดที่อยากเปลี่ยน (ไม่บังคับ)",
+        placeholder="เช่น ฉากคาเฟ่, เปลี่ยนกางเกงเป็นยีนส์สีดำ...",
+        key="prompt_only_note",
+    )
+
+    if st.button("✨ สร้าง Prompt สำหรับ Meta AI", type="primary", use_container_width=True, key="btn_prompt_only"):
+        keys = get_all_api_keys(api_key)
+        if not keys:
+            st.error("กรุณาใส่ Gemini API Key ใน ⚙️ ตั้งค่า ด้านซ้ายบนก่อนนะครับ")
+        elif not prompt_img_file:
+            st.warning("กรุณาอัปโหลด **รูปสินค้า** ก่อนกดสร้าง Prompt ครับ")
+        else:
+            try:
+                with st.spinner("⏳ กำลังวิเคราะห์รูปและเขียน Prompt ภาษาอังกฤษ..."):
+                    img_bytes = prompt_img_file.getvalue()
+                    img_mime = prompt_img_file.type or "image/jpeg"
+                    image_part = types.Part.from_bytes(data=img_bytes, mime_type=img_mime)
+                    extra_txt = prompt_note.strip() if prompt_note.strip() else "natural aesthetic setting"
+                    meta_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียน Prompt สำหรับ Meta AI Video (Image-to-Video) เพื่อทำคลิปนายหน้า TikTok Shop
+หมวดหมู่สินค้า: {category}
+สไตล์ช็อตที่ต้องการ: {shot_style}
+รายละเอียดเพิ่มเติมจากผู้ใช้: {extra_txt}
+
+ดูจาก "รูปสินค้า" ที่แนบมาโดยตรง แล้วเขียน Prompt ภาษาอังกฤษสำหรับใส่ใน Meta AI Video มาให้ 3 แบบที่:
+1. ล็อกสี ลวดลาย รูปทรง และรายละเอียดของสินค้าให้ตรงกับภาพต้นฉบับมากที่สุด (ไม่เพี้ยน ไม่มโนคุณสมบัติเพิ่ม)
+2. มีการเคลื่อนไหวของกล้องและตัวแบบอย่างเป็นธรรมชาติ (ไม่นิ่งเป็นภาพนิ่ง) แสงสวยสมจริง ไม่ดูเป็น AI เกินไป
+3. ปลอดภัยจากกฎ TikTok Shop (ไม่มี Before-After ปลอม, ไม่โชว์โลโก้แบรนด์อื่น)
+
+ตอบเฉพาะรูปแบบนี้เท่านั้น (แต่ละบรรทัดคือ 1 Prompt พร้อมก๊อปปี้):
+1) <English Prompt 1>
+2) <English Prompt 2>
+3) <English Prompt 3>"""
+                    resp = call_with_key_rotation(
+                        keys,
+                        lambda c: c.models.generate_content(
+                            model=model_name,
+                            contents=[image_part, meta_prompt],
+                            config=types.GenerateContentConfig(temperature=0.6),
+                        ),
+                    )
+                    _, p_opts = parse_captions(
+                        f"===CAPTIONS_START===\n{resp.text}\n===CAPTIONS_END==="
+                    )
+                    st.session_state.prompt_only_options = p_opts
+            except Exception as e:
+                st.error(f"เกิดข้อผิดพลาด: {e}")
+
+    if st.session_state.get("prompt_only_options"):
+        st.write("")
+        st.subheader("🎬 Prompt พร้อมก๊อปปี้ไปใส่ Meta AI")
+        for idx, opt in enumerate(st.session_state.prompt_only_options, start=1):
+            st.caption(f"Prompt แบบที่ {idx}")
+            st.code(opt, language=None)
+    st.stop()
 
 if mode == "✍️ คิดแคปชันจากรูป":
     st.subheader("📸 แนบรูปสินค้าเพื่อคิดแคปชัน")
