@@ -400,7 +400,7 @@ if mode == "🎬 เขียน Prompt Meta AI":
 - **ช็อตที่ 2 (ตอนใช้งาน):** มือกำลังทดลองใช้งานสินค้าจริงอย่างเป็นธรรมชาติ (ในฉากเดิม)
 - **ช็อตที่ 3 (ซูมโชว์ดีเทล):** ซูมใกล้โชว์รายละเอียด ปุ่ม ฉลาก หรือเนื้อสัมผัสของสินค้าชัดๆ (ในฉากเดิม)
 1. **ล็อกเฉพาะตัวสินค้า:** ให้ขึ้นต้นทุกช็อตด้วยคำสั่งล็อกสินค้าจากภาพ เช่น `Keep the exact same product from the attached image without altering its color, pattern, or shape.` (ห้ามบรรยายรายละเอียดสินค้าซ้ำจนเพี้ยน)
-2. **สไตล์ถ่ายมือถือจริง (Faceless ถ้าเลือกแนวไม่เห็นหน้า):** ใช้ `casual handheld iPhone video, natural indoor daylight`
+2. **สไตล์ถ่ายมือถือจริง (Faceless ถ้าเลือกแนวไม่เห็นหน้า):** ใช้ `casual handheld iPhone video, natural indoor daylight, simple ordinary Thai home/room with plain neutral background` (ห้ามแต่งฉากแฟนตาซีหรือสีเดียวกับสินค้าจนดูปลอม)
 {change_rule}
 4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) และให้ลงท้ายทุก Prompt ด้วย `silent video, no speech, no voiceover` เพื่อไม่ให้มีเสียงพูดภาษาอังกฤษ
 
