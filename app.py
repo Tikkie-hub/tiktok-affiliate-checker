@@ -270,17 +270,21 @@ if mode == "🎬 เขียน Prompt Meta AI":
                     img_bytes = prompt_img_file.getvalue()
                     img_mime = prompt_img_file.type or "image/jpeg"
                     image_part = types.Part.from_bytes(data=img_bytes, mime_type=img_mime)
-                    extra_txt = prompt_note.strip() if prompt_note.strip() else "natural aesthetic setting"
-                    meta_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียน Prompt สำหรับ Meta AI Video (Image-to-Video) เพื่อทำคลิปนายหน้า TikTok Shop
+                    extra_txt = prompt_note.strip()
+                    change_rule = (
+                        f"3. ผู้ใช้ต้องการเปลี่ยนเฉพาะจุดนี้: '{extra_txt}' ให้ระบุว่า Keep the exact same main product from the image, change only {extra_txt}"
+                        if extra_txt
+                        else "3. ไม่ต้องเปลี่ยนฉากหรือชุด ให้ใช้ภาพต้นฉบับ 100%"
+                    )
+                    meta_prompt = f"""คุณคือผู้เชี่ยวชาญการเขียน Prompt สำหรับ Meta AI Video (โหมด Image-to-Video ที่ผู้ใช้แนบรูปสินค้าจริงเข้าไปแล้ว)
 หมวดหมู่สินค้า: {category}
 สไตล์ช็อตที่ต้องการ: {shot_style}
-รายละเอียดเพิ่มเติมจากผู้ใช้: {extra_txt}
 
-ดูจาก "รูปสินค้า" ที่แนบมาโดยตรง แล้วเขียน Prompt ภาษาอังกฤษสำหรับใส่ใน Meta AI Video มาให้ 3 แบบ โดยต้องเป็นสไตล์ **คนไทยถ่ายรีวิวจริงด้วยมือถือ (Raw UGC / iPhone Handheld)** เพื่อไม่ให้ภาพดูเป็น AI:
-1. **ห้ามใช้คำสายหนัง/สตูดิโอเด็ดขาด** (ห้ามมีคำว่า cinematic, 8k, hyper-realistic, studio lighting, bokeh, masterpiece, glowing)
-2. **ใช้คำที่ทำให้ดูเหมือนถ่ายมือถือจริง:** เช่น `shot on iPhone`, `casual handheld smartphone video`, `natural indoor daylight`, `slight natural camera shake`, `authentic everyday room`
-3. **ท่าทางเรียบง่ายเป็นธรรมชาติ:** สั่งการขยับตัวเบาๆ ที่สมจริง (เช่น ขยับตัวเล็กน้อย หันข้างนิดหน่อย จับชายเสื้อเบาๆ) ไม่สั่งท่าทางซับซ้อนจน AI เพี้ยน
-4. ล็อกสี ลวดลาย รูปทรง และรายละเอียดของสินค้าให้ตรงกับภาพต้นฉบับที่สุด และปลอดภัยจากกฎ TikTok Shop
+เขียน Prompt ภาษาอังกฤษสั้นๆ 1-2 ประโยค มาให้ 3 แบบ โดยยึดกฎนี้เด็ดขาด:
+1. **ห้ามบรรยายหน้าตาคน สีเสื้อ หรือรายละเอียดสินค้าซ้ำ** เพราะ Meta AI เห็นรูปที่แนบอยู่แล้ว (การบรรยายซ้ำจะทำให้ AI วาดรูปใหม่ขึ้นมาแทน)
+2. ให้ขึ้นต้นด้วยคำสั่งล็อกภาพเดิม เช่น `Animate this exact photo, keep the exact same product and person.` แล้วตามด้วย **การขยับ (Motion)** เบาๆ ที่เป็นธรรมชาติ (เช่น หันข้างเล็กน้อย ขยับตัวเบาๆ จับชายเสื้อ หรือขยับกล้องมือถือเล็กน้อย)
+{change_rule}
+4. ห้ามใช้คำสายสตูดิโอ (cinematic, 8k, bokeh, studio lighting) ให้ใช้ฟีล `natural handheld smartphone movement`
 
 ตอบเฉพาะรูปแบบนี้เท่านั้น (แต่ละบรรทัดคือ 1 Prompt พร้อมก๊อปปี้):
 1) <English Prompt 1>
