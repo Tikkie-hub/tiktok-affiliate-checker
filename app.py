@@ -611,13 +611,13 @@ def build_prompt(category_name: str, caption: str) -> str:
 - บอกสิ่งที่ต้องแก้ให้ตรงจุด (ถ้าไม่ผ่านหรือมีจุดเสี่ยง)
 
 จากนั้นให้สรุป 2 ส่วนที่ท้ายสุดของคำตอบตามรูปแบบนี้เป๊ะๆ:
-1. **ข้อความเปิดคลิปภาษาอังกฤษสั้นๆ 3 แบบ** (2-5 คำ สำหรับแปะหน้าจอคลิป ให้เข้ากับสินค้าและดูเป็นธรรมชาติ)
+1. **ข้อความเปิดคลิปสั้นๆ 3 แบบ** (3-6 คำ สำหรับแปะหน้าจอคลิป: แบบที่ 1-2 เป็นภาษาไทยสไตล์โกดัง/ป้ายยา แบบที่ 3 เป็นภาษาอังกฤษสั้นๆ)
 2. **แคปชันสั้นๆ 3 ตัวเลือก + อีโมจิ/สติ๊กเกอร์ฮิตๆ 1-2 ตัวตามโทนสีสินค้า + แฮชแท็กไม่เกิน 5 แท็ก** ที่ตรงกับสินค้าและแบรนด์ในรูปจริงที่สุด (ห้ามซ้ำซาก)
 
 ===HOOKS_START===
-1) <Short English Hook 1>
-2) <Short English Hook 2>
-3) <Short English Hook 3>
+1) <ข้อความเปิดคลิปภาษาไทย แบบที่ 1>
+2) <ข้อความเปิดคลิปภาษาไทย แบบที่ 2>
+3) <Short English Hook>
 ===HOOKS_END===
 ===CAPTIONS_START===
 1) <แคปชันสั้นๆ แบบที่ 1> #แท็ก1 #แท็ก2 #แท็ก3
@@ -734,7 +734,7 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
                     keys,
                     lambda c: c.models.generate_content(
                         model=model_name,
-                        contents=[f"จากสินค้านี้:\n{main_report[:600]}\n\nคิดข้อความเปิดคลิปภาษาอังกฤษสั้นๆ 2-5 คำ 3 แบบ ตอบเฉพาะ:\n1) <Hook 1>\n2) <Hook 2>\n3) <Hook 3>"],
+                        contents=[f"จากสินค้านี้:\n{main_report[:600]}\n\nคิดข้อความเปิดคลิปสั้นๆ 3-6 คำ 3 แบบ (แบบ 1-2 ภาษาไทยสไตล์โกดัง/ป้ายยา, แบบ 3 ภาษาอังกฤษ) ตอบเฉพาะ:\n1) <Hook 1>\n2) <Hook 2>\n3) <Hook 3>"],
                         config=types.GenerateContentConfig(temperature=0.6),
                     ),
                 )
@@ -765,7 +765,7 @@ if st.session_state.get("last_report"):
 
 if st.session_state.get("last_hooks"):
     st.write("")
-    st.subheader("📌 ข้อความเปิดคลิปภาษาอังกฤษสั้นๆ (กด Copy)")
+    st.subheader("📌 ข้อความเปิดคลิป (ไทย + อังกฤษ กด Copy)")
     for idx, h_opt in enumerate(st.session_state.last_hooks, start=1):
         st.caption(f"แบบที่ {idx}")
         st.code(h_opt, language=None)
