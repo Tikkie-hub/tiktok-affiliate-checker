@@ -152,7 +152,7 @@ def call_with_key_rotation(keys: list[str], fn):
             return fn(client)
         except Exception as e:
             err_str = str(e).lower()
-            if any(x in err_str for x in ("429", "resource_exhausted", "quota", "403", "permission_denied")):
+            if any(x in err_str for x in ("429", "resource_exhausted", "quota", "403", "permission_denied", "timeout", "timed out", "connection")):
                 last_err = e
                 continue
             raise
@@ -528,17 +528,24 @@ if mode == "✍️ คิดแคปชันจากรูป":
             st.code(opt, language=None)
     st.stop()
 
-# --- Step 1: Product Image ---
+# --- Step 1: Product Image (Main + Optional 2nd Product) ---
 st.markdown('<span class="step-badge">ขั้นตอนที่ 1</span>', unsafe_allow_html=True)
 st.subheader("📸 รูปสินค้าจริง (จากตะกร้า)")
 product_img_file = st.file_uploader(
-    "เลือกรูปสินค้าจริง",
+    "เลือกรูปสินค้าชิ้นที่ 1 (หลัก)",
     type=["jpg", "jpeg", "png", "webp"],
     key="product_img",
-    label_visibility="collapsed",
 )
 if product_img_file:
-    st.image(product_img_file, caption="รูปสินค้าจริง", width=130)
+    st.image(product_img_file, caption="สินค้าชิ้นที่ 1", width=130)
+
+product_img_file_2 = st.file_uploader(
+    "เลือกรูปสินค้าชิ้นที่ 2 (ไม่บังคับ - เผื่อขายคู่ เช่น กางเกง/กระเป๋า)",
+    type=["jpg", "jpeg", "png", "webp"],
+    key="product_img_2",
+)
+if product_img_file_2:
+    st.image(product_img_file_2, caption="สินค้าชิ้นที่ 2", width=130)
 
 # --- Step 2: AI Video (Multiple Clips Supported) ---
 st.markdown('<span class="step-badge">ขั้นตอนที่ 2</span>', unsafe_allow_html=True)
@@ -567,10 +574,19 @@ caption_text = st.text_area(
 # --- Analysis Prompt ---
 def build_prompt(category_name: str, caption: str) -> str:
     caption_section = caption.strip() if caption.strip() else "(ไม่ได้ระบุแคปชัน/สคริปต์เพิ่มเติม)"
+    focus_rule = ""
+    if "ขายเฉพาะเสื้อ" in category_name:
+        focus_rule = "**กฎเหล็กการโฟกัส:** ตรวจความตรงปก **เฉพาะตัวเสื้อ (ท่อนบน)** เท่านั้น! ห้ามนำกางเกง กระโปรง หมวก แว่นตา กระเป๋า หรือรองเท้า มาเปรียบเทียบหรือหักคะแนนเด็ดขาด (ถือเป็นพร็อพแมตช์ลุค)"
+    elif "ขายเฉพาะกางเกง" in category_name:
+        focus_rule = "**กฎเหล็กการโฟกัส:** ตรวจความตรงปก **เฉพาะกางเกง/กระโปรง (ท่อนล่าง)** เท่านั้น! ห้ามนำเสื้อ หมวก แว่นตา กระเป๋า หรือรองเท้า มาเปรียบเทียบหรือหักคะแนนเด็ดขาด"
+    else:
+        focus_rule = f"**กฎเหล็กการโฟกัส:** ตรวจความตรงปก **เฉพาะสินค้าในหมวด '{category_name}'** ที่แนบในรูปสินค้าจริงเท่านั้น ห้ามหักคะแนนจากเสื้อผ้าของนางแบบหรือพร็อพประกอบฉากอื่นที่ไม่ได้ขาย"
+
     return f"""คุณคือผู้เชี่ยวชาญด้านนโยบาย TikTok Shop Affiliate และระบบ Computer Vision ที่คอยตรวจสอบคลิปนายหน้าก่อนโพสต์
 
 ข้อมูลสินค้า:
 - หมวดหมู่สินค้า: {category_name}
+- {focus_rule}
 - แคปชัน/สคริปต์เพิ่มเติม: {caption_section}
 
 ภารกิจของคุณคือเปรียบเทียบ "รูปสินค้าจริง" (ภาพแรก) กับ "วิดีโอที่เจนจาก AI" (ไฟล์วิดีโอที่แนบมา) และวิเคราะห์ตามเกณฑ์ของ TikTok Shop อย่างละเอียด โดยตอบเป็นภาษาไทยในรูปแบบ Markdown ดังนี้:
@@ -645,7 +661,7 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
 
                     up_vid = client.files.upload(file=tmp_path)
                     while up_vid.state.name == "PROCESSING":
-                        time.sleep(2)
+                        time.sleep(1)
                         up_vid = client.files.get(name=up_vid.name)
 
                     if up_vid.state.name == "FAILED":
@@ -657,9 +673,19 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
                     clip_names = ", ".join(f"คลิปที่ {i}: {v.name}" for i, v in enumerate(video_files, start=1))
                     prompt += f"\n\nหมายเหตุ: มีการแนบวิดีโอทั้งหมด {len(video_files)} คลิป ({clip_names}) กรุณาระบุแยกให้ชัดเจนว่าคลิปไหนผ่านหรือคลิปไหนเพี้ยน/ควรตัดทิ้ง"
 
-                img_bytes = product_img_file.getvalue()
-                img_mime = product_img_file.type or "image/jpeg"
-                image_part = types.Part.from_bytes(data=img_bytes, mime_type=img_mime)
+                image_parts = [
+                    types.Part.from_bytes(
+                        data=product_img_file.getvalue(),
+                        mime_type=product_img_file.type or "image/jpeg",
+                    )
+                ]
+                if product_img_file_2:
+                    image_parts.append(
+                        types.Part.from_bytes(
+                            data=product_img_file_2.getvalue(),
+                            mime_type=product_img_file_2.type or "image/jpeg",
+                        )
+                    )
                 video_parts = [
                     types.Part.from_uri(
                         file_uri=uv.uri,
@@ -670,7 +696,7 @@ if st.button("🔍 ตรวจสอบคลิปและสินค้า"
 
                 return client.models.generate_content(
                     model=model_name,
-                    contents=[image_part, *video_parts, prompt],
+                    contents=[*image_parts, *video_parts, prompt],
                     config=types.GenerateContentConfig(
                         temperature=0.4,
                     ),
